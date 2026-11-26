@@ -139,7 +139,7 @@
     transition: width 1s cubic-bezier(.25,.8,.25,1), filter .6s;
   }
   .multi-row.loser .fill { filter: grayscale(.7) brightness(.7); }
-  .multi-row.winner .line span:first-child::after { content: "  🏆"; }
+  .multi-row.winner .line > span:first-child::after { content: "  🏆"; } /* лише назва варіанта, не вкладені числа */
   .multi-timer { text-align: center; margin-bottom: 4px; }
 
   #banner {
@@ -225,6 +225,99 @@
   body.slant .oname, body.slant #timer { transform: skewX(12deg); }
   body.slant .stats > *, body.slant .seg > * { display: inline-block; transform: skewX(12deg); }
 
+  /* ===== ТЕМА cs2 (?theme=cs2): тактичний HUD — сині проти помаранчевих, темні напівпрозорі панелі, вузький шрифт.
+     Власна стилізація без логотипів і назв гри. Bahnschrift є в Windows; без нього — Segoe UI/Arial Narrow ===== */
+  body.cs2 {
+    font-family: "Bahnschrift SemiBold Condensed", "Bahnschrift", "Arial Narrow", "Segoe UI", sans-serif;
+    --ct: #5b7fc2; --ct2: #8fb3ee; --t: #d8922c; --t2: #f2c063;
+    text-shadow: 0 1px 2px rgba(0,0,0,.8);
+  }
+  body.cs2 #card {
+    background: linear-gradient(180deg, rgba(14,17,23,.88), rgba(20,24,32,.82));
+    border-radius: 3px; border-top: 2px solid rgba(255,255,255,.12);
+    box-shadow: 0 6px 20px rgba(0,0,0,.45);
+  }
+  body.cs2 #title { font-size: 21px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #e9edf2; text-shadow: none; }
+  body.cs2 .oname { font-size: 15px; text-transform: uppercase; letter-spacing: .05em; }
+  body.cs2 .side.left .oname { color: var(--ct2); }
+  body.cs2 .side.right .oname { color: var(--t2); }
+  body.cs2 .stats {
+    background: rgba(255,255,255,.06) !important; border-radius: 2px; padding: 3px 10px; min-width: 0;
+    font-size: 15px; font-variant-numeric: tabular-nums; letter-spacing: .03em;
+  }
+  body.cs2 .side.left .stats  { border-left: 3px solid var(--ct); color: #dfe8f7; }
+  body.cs2 .side.right .stats { border-right: 3px solid var(--t); color: #f7ecd9; }
+  body.cs2 .stats .ratio { opacity: .7; }
+  body.cs2 .stats.won { box-shadow: none; background: rgba(140,227,106,.16) !important; }
+  body.cs2 .winflag { color: #9fe870; text-transform: uppercase; letter-spacing: .06em; }
+  /* таймер як годинник раунду: білий у рамці, останні 10 с — червоний і пульсує */
+  body.cs2 #timer {
+    font-size: 22px; padding: 2px 12px; border: 1px solid rgba(255,255,255,.18); border-radius: 2px;
+    background: rgba(0,0,0,.35); color: #fff; font-variant-numeric: tabular-nums; letter-spacing: .05em;
+  }
+  body.cs2 #timer.low { color: #ff4d4d; border-color: rgba(255,77,77,.6); animation: cs2pulse 1s ease-in-out infinite; }
+  @keyframes cs2pulse { 50% { box-shadow: 0 0 12px rgba(255,77,77,.6); } }
+  body.cs2 #timer.locked, body.cs2 #timer.ended, body.cs2 #timer.canceled { font-size: 15px; text-transform: uppercase; letter-spacing: .06em; }
+  body.cs2 #timer.ended { color: #9fe870; }
+  body.cs2 .bar { height: 34px; border-radius: 2px; background: rgba(0,0,0,.4); gap: 2px; }
+  body.cs2 .seg { font-size: 19px; font-variant-numeric: tabular-nums; padding: 0 12px; }
+  body.cs2 .seg[data-seg="0"] { background: linear-gradient(90deg, #3d5a94, var(--ct)) !important; }
+  body.cs2 .seg[data-seg="1"] { background: linear-gradient(90deg, var(--t), #b5721a) !important; }
+  body.cs2 .seg.winner { box-shadow: inset 0 3px 0 #9fe870; }
+  body.cs2 .seg.loser { filter: grayscale(.8) brightness(.55); }
+  body.cs2 .multi-row .line { text-transform: uppercase; letter-spacing: .04em; font-size: 14px; }
+  body.cs2 .multi-row .track, body.cs2 .multi-row .fill { border-radius: 2px; }
+  body.cs2 #banner { text-transform: uppercase; letter-spacing: .06em; color: #9fe870; }
+  body.cs2 .prow .pill { border-radius: 2px; background: rgba(14,17,23,.85); font-size: 15px; letter-spacing: .02em; }
+  body.cs2 .rcol.left .pill  { border-left: 3px solid var(--ct); }
+  body.cs2 .rcol.right .pill { border-right: 3px solid var(--t); }
+  body.cs2 .prow.plus .amt  { color: #9fe870; }
+  body.cs2 .prow.minus .amt { color: #ff5b5b; }
+
+  /* ===== ТЕМА cs2x (?theme=cs2x): cs2 + власні іконки в тактичному стилі (не графіка з гри) і результати як кілфід.
+     Іконки — inline SVG у mask-image, тож фарбуються кольором тексту (background: currentColor) ===== */
+  body.cs2x {
+    --i-cross: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2'%3E%3Ccircle cx='12' cy='12' r='7'/%3E%3Cpath d='M12 1v6M12 17v6M1 12h6M17 12h6'/%3E%3Ccircle cx='12' cy='12' r='1.2' fill='%23000'/%3E%3C/svg%3E");
+    --i-shield: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.5 21 5v6.5c0 5.3-3.8 9.6-9 11-5.2-1.4-9-5.7-9-11V5z'/%3E%3C/svg%3E");
+    --i-flame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M13 1c.6 4.2 6 6.4 6 12.5A7 7 0 0 1 5 13.6c0-3.1 1.6-4.6 2.6-7 1.6 1.3 2.4 3 2.4 5 1.8-2.5 3.4-6 3-10.6z'/%3E%3C/svg%3E");
+    --i-bomb: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 9h20v12H2zm3 3v5h9v-5zm11 0v2h3v-2zm0 3v2h3v-2z'/%3E%3Cpath d='M6 9V5h1.6v4zM10 9V3h1.6v6zM14 9V6h1.6v3z'/%3E%3C/svg%3E");
+    --i-skull: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2C6.8 2 3 5.6 3 10.4c0 2.7 1.2 4.6 3 5.8V20c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2v-3.8c1.8-1.2 3-3.1 3-5.8C21 5.6 17.2 2 12 2zM8.5 9.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM12 14l-1.3 2.5h2.6z'/%3E%3C/svg%3E");
+  }
+  body.cs2x .ico, body.cs2x #title::before, body.cs2x .side .oname::before, body.cs2x #timer::before, body.cs2x .prow .pill::before {
+    content: ""; display: inline-block; width: 1em; height: 1em; vertical-align: -.14em;
+    background: currentColor; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat;
+  }
+  body.cs2x #title::before { --m: var(--i-cross); margin-right: .45em; color: #ff5b5b; }
+  body.cs2x .side.left .oname::before  { --m: var(--i-shield); margin-right: .35em; }
+  body.cs2x .side.right .oname::before { --m: var(--i-flame);  margin-right: .35em; }
+  body.cs2x #timer::before { --m: var(--i-bomb); margin-right: .4em; width: 1.05em; color: currentColor; opacity: .9; }
+  /* бали — як гроші в раунді */
+  body.cs2x .pts svg { display: none; }
+  body.cs2x .pts::before { content: "$"; color: #9fe870; font-weight: 700; margin-right: 1px; }
+  body.cs2x .winflag { font-size: 0; }
+  body.cs2x .winflag::after { content: "ПЕРЕМОГА"; font-size: 14px; }
+  /* поділки на смузі, як шкала здоров'я */
+  body.cs2x .bar { position: relative; }
+  body.cs2x .bar::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), rgba(0,0,0,.35) calc(10% - 2px) 10%);
+  }
+  /* результати як кілфід: ник, іконка, сума; виграші в червоній рамці «своїх фрагів» */
+  /* рівні стовпчики: ник | іконка | сума (праворуч дзеркально), усі плашки на всю ширину колонки */
+  body.cs2x .prow .pill {
+    display: grid; grid-template-columns: minmax(0, 1fr) 1.1em 5.4em; width: 100%; gap: 10px;
+    background: rgba(8,10,14,.78) !important; border: 1px solid rgba(255,255,255,.08) !important; border-radius: 2px; padding: 0 10px;
+  }
+  body.cs2x .prow .pill::before { grid-column: 2; grid-row: 1; width: 1.1em; height: 1.1em; }
+  body.cs2x .prow .pill .nick { grid-column: 1; grid-row: 1; }
+  body.cs2x .prow .pill .amt  { grid-column: 3; grid-row: 1; text-align: right; }
+  body.cs2x .rcol.right .pill { grid-template-columns: 5.4em 1.1em minmax(0, 1fr); }
+  body.cs2x .rcol.right .pill .nick { grid-column: 3; text-align: right; }
+  body.cs2x .rcol.right .pill .amt  { grid-column: 1; text-align: left; }
+  body.cs2x .prow.plus .pill  { border-color: rgba(224,71,58,.85) !important; }
+  body.cs2x .prow.plus .pill::before  { --m: var(--i-cross); color: #ff5b5b; }
+  body.cs2x .prow.minus .pill::before { --m: var(--i-skull); color: #c9ced6; }
+
   /* ===== ТЕМА hud (?theme=hud): класичний ігровий HUD — товстий чорний контур, пласкі смуги в рамці ===== */
   body.hud {
     --ol: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 3px 0 #000, 3px 3px 0 #000;
@@ -288,7 +381,7 @@
      speed=35                    – швидкість прокрутки результатів (пікселів/сек)
      results=0                   – вимкнути списки переможців/програвших
      text_size=100               – розмір тексту, % (70–200): блоки з текстом збільшуються через zoom, картка лишається тієї ж ширини
-     theme=vice|slant|hud        – vice: неоновий захід сонця; slant: vice з усім блоком під одним нахилом; hud: класичний ігровий HUD (порожньо — стандартна)
+     theme=vice|slant|hud|cs2|cs2x – vice: неоновий захід сонця; slant: vice з усім блоком під одним нахилом; hud: класичний ігровий HUD; cs2: тактичний HUD (сині проти помаранчевих); cs2x: cs2 + іконки й результати як кілфід (порожньо — стандартна)
 ================================================================= */
 const P = new URLSearchParams(location.hash.length > 1 ? location.hash.slice(1) : location.search);
 const CFG = {
@@ -303,15 +396,17 @@ const CFG = {
   rows: Math.max(1, parseInt(P.get("rows") ?? "5", 10)),
   speed: Math.max(5, parseFloat(P.get("speed") ?? "35")),
   results: P.get("results") !== "0",
-  theme: ["vice", "slant", "hud"].includes(P.get("theme")) ? P.get("theme") : "", // лише відомі теми, бо значення стає класом
+  theme: ["vice", "slant", "hud", "cs2", "cs2x"].includes(P.get("theme")) ? P.get("theme") : "", // лише відомі теми, бо значення стає класом
   textSize: Math.min(2, Math.max(.7, (parseFloat(P.get("text_size")) || 100) / 100)),
 };
 document.documentElement.style.setProperty("--ts", CFG.textSize);
-if (CFG.theme) document.body.classList.add(...(CFG.theme === "slant" ? ["vice", "slant"] : [CFG.theme])); // slant = vice + нахил
+// slant = vice + нахил, cs2x = cs2 + іконки
+if (CFG.theme) document.body.classList.add(...({ slant: ["vice", "slant"], cs2x: ["cs2", "cs2x"] }[CFG.theme] || [CFG.theme]));
 const ROW_H = Math.round(28 * CFG.textSize); // рядок списку росте разом з текстом
 
 const DEFAULT_COLORS = ["#387aff", "#f5009b", "#00c8af", "#ff9600", "#9147ff",
                         "#ffd37a", "#eb0400", "#00e676", "#7ed4ff", "#bfabff"];
+const CS2_COLORS = ["#5b7fc2", "#d8922c", "#8fb3ee", "#f2c063", "#9fe870", "#ff5b5b", "#b9c3d3", "#c792ea", "#4fd1c5", "#e07b53"];
 const VICE_COLORS = ["#19e3d4", "#ff2e88", "#ff8a3d", "#b14dff", "#ffd166",
                      "#3a86ff", "#ff5d5d", "#7cf29c", "#ff9ed1", "#8be9fd"];
 const POINTS_SVG = '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M10 6a4 4 0 0 1 4 4h-2a2 2 0 0 0-2-2V6z"/><path fill-rule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0zm-2 0a6 6 0 1 1-12 0 6 6 0 0 1 12 0z" clip-rule="evenodd"/></svg>';
@@ -362,7 +457,8 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const colorOf = (o, i, total) => {
   // Twitch дає "blue"/"pink" для 2 варіантів; для 3+ — всі "blue", тому беремо палітру
   if (total === 2) return o.color?.toLowerCase() === "pink" ? "#f5009b" : (i === 0 ? "#387aff" : "#f5009b");
-  const pal = document.body.classList.contains("vice") ? VICE_COLORS : DEFAULT_COLORS;
+  const cl = document.body.classList;
+  const pal = cl.contains("vice") ? VICE_COLORS : cl.contains("cs2") ? CS2_COLORS : DEFAULT_COLORS;
   return pal[i % pal.length];
 };
 
@@ -387,7 +483,10 @@ function timerText() {
   return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
 }
 function timerClass() {
-  return { locked: "locked", resolved: "ended", canceled: "canceled" }[state?.status] || "";
+  const st = { locked: "locked", resolved: "ended", canceled: "canceled" }[state?.status];
+  if (st) return st;
+  // останні 10 с ставок (у темі cs2 таймер червоніє)
+  return state && new Date(state.locks_at) - Date.now() <= 10000 ? "low" : "";
 }
 
 /* ---------- плавна анімація чисел ---------- */
@@ -425,10 +524,16 @@ function twLoop(now) {
 }
 
 /* ---------- масштаб під розмір джерела (векторний текст лишається чітким) ---------- */
+// Міряємо реальну картку (теми й text_size мають різні висоти): картка стоїть по центру, а списки результатів
+// виринають над нею на (rows·ROW_H + 4 − відстань від верху картки до назв варіантів). Цей запас має вміститись зверху.
 function fit() {
-  const n = state?.outcomes?.length || 2;
-  const baseH = n <= 2 ? 360 : 460 + (n - 3) * 50; // місце під картку + списки над нею
-  card.style.zoom = Math.min(innerWidth / 660, innerHeight / (baseH * CFG.textSize)); // більший текст — вища картка
+  card.style.zoom = 1;
+  const h = card.offsetHeight;
+  const cr = card.getBoundingClientRect(), s = cr.height / h || 1; // картка може бути трохи масштабована анімацією появи
+  const head = bodyEl.querySelector(".duo-head");
+  const a = ((head || bodyEl).getBoundingClientRect().top - cr.top) / s;
+  const above = CFG.results ? Math.max(0, CFG.rows * ROW_H + 4 - a) : 0;
+  card.style.zoom = Math.min(innerWidth / 660, (innerHeight - 20) / (h + 2 * above));
 }
 addEventListener("resize", fit);
 fit();
@@ -437,7 +542,6 @@ fit();
 function build(outs) {
   const done = state.status === "resolved";
   const cls = o => done ? (o.id === state.winning_outcome_id ? "winner" : "loser") : "";
-  fit();
   const startPc = lastPc && lastPc.length === outs.length ? lastPc : percents(outs);
   if (outs.length === 2) {
     const [a, b] = outs;
@@ -477,7 +581,8 @@ function render() {
   titleEl.textContent = state.title;
 
   const key = [state.id, outs.length, state.status, state.winning_outcome_id || ""].join("|");
-  if (key !== lastKey) {
+  const rebuilt = key !== lastKey;
+  if (rebuilt) {
     if (!lastKey.startsWith(state.id + "|")) { tw = {}; lastPc = null; } // новий прогноз
     lastKey = key;
     build(outs);
@@ -512,6 +617,7 @@ function render() {
   } else {
     bannerEl.className = "";
   }
+  if (rebuilt) fit(); // після перебудови й банера — висота картки вже остаточна
 }
 
 /* ================== РЕЗУЛЬТАТИ ================== */

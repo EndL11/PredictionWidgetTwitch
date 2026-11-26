@@ -76,7 +76,8 @@ async def main():
         await pg.wait_for_timeout(600)
         x, y, w, h = await pg.evaluate("(r => [r.x, r.y, r.width, r.height])(card.getBoundingClientRect())")
         check(f"картка в центрі 1920×1080 ({x + w/2:.0f}, {y + h/2:.0f})", abs(x + w/2 - 960) <= 3 and abs(y + h/2 - 540) <= 3)
-        check(f"картка масштабована під джерело (ширина {w:.0f})", abs(w - 640 * 1920 / 660) <= 3)
+        # масштаб рахується від реальної висоти картки + місця під списки, тож ширина — «майже на весь екран», не точне число
+        check(f"картка масштабована під джерело (ширина {w:.0f})", 1600 <= w <= 1920 * 640 / 660 + 1)
         # результати 3 варіантів на весь екран теж вміщаються
         await pg.evaluate("""onBegin({id:'m',title:'M',locks_at:new Date(Date.now()+60000).toISOString(),
             outcomes:['a','b','c'].map(id=>({id,title:id}))},true)""")
@@ -109,6 +110,24 @@ async def main():
         check("theme=hud вмикає тему", await pg.evaluate("document.body.classList.contains('hud')"))
         await pg.goto(URL + "#theme=slant"); await pg.reload()
         check("theme=slant = vice + нахил", await pg.evaluate("document.body.className === 'vice slant'"))
+        await pg.goto(URL + "#theme=cs2"); await pg.reload()
+        await pg.evaluate("""onBegin({id:'z',title:'Z',locks_at:new Date(Date.now()+5000).toISOString(),
+            outcomes:[{id:'a',title:'A'},{id:'b',title:'B'}]},true)""")
+        await pg.wait_for_timeout(400)
+        check("theme=cs2: тема й червоний таймер в останні 10 с", await pg.evaluate(
+            "document.body.classList.contains('cs2') && document.getElementById('timer').classList.contains('low')"))
+        await pg.goto(URL + "#theme=cs2x"); await pg.reload()
+        check("theme=cs2x = cs2 + іконки", await pg.evaluate("document.body.className === 'cs2 cs2x'"))
+        # 4 варіанти в темі з більшими шрифтами: списки результатів не мають вилазити за верх (fit міряє реальну висоту)
+        await pg.evaluate("""onBegin({id:'q',title:'Q',locks_at:new Date(Date.now()+60000).toISOString(),
+            outcomes:[0,1,2,3].map(i=>({id:'o'+i,title:'T'+i}))},true)""")
+        await pg.evaluate("""onEnd({id:'q',status:'resolved',winning_outcome_id:'o2',outcomes:[0,1,2,3].map(i=>({id:'o'+i,
+            top_predictors:[0,1,2].map(k=>({user_name:'p'+i+k,channel_points_used:100,channel_points_won:i===2?300:null}))}))})""")
+        await pg.wait_for_timeout(800)
+        rt = await pg.evaluate("document.getElementById('results').getBoundingClientRect().top")
+        check(f"cs2x, 4 варіанти: списки в кадрі (top={rt:.0f})", rt >= 0)
+        cups = await pg.evaluate("[...document.querySelectorAll('.multi-row.winner .line span')].filter(e => getComputedStyle(e, '::after').content.includes('🏆')).length")
+        check(f"кубок лише біля назви переможця ({cups})", cups == 1)
         await pg.goto(URL + "#theme=x%20y"); await pg.reload()
         check("невідома тема ігнорується", await pg.evaluate("document.body.className === ''"))
 
