@@ -143,6 +143,24 @@ async def main():
         txt = await pg.evaluate("dbg('EventSub progress', new Date(twitchNow() - 350).toISOString(), 0.4, 8000), document.getElementById('dbg').textContent")
         check(f"діагностика показує затримку ({txt.splitlines()[-1].strip()[:60]})", "в дорозі" in txt and "мс" in txt and await pg.is_visible("#dbg"))
 
+        # 7є. anim: тривалість анімації оновлень
+        async def pct_after(q, ms):
+            await pg.goto(URL + q); await pg.reload()
+            return await pg.evaluate(f"""(async () => {{
+                onBegin({{id:'n',title:'N',locks_at:new Date(Date.now()+60000).toISOString(),outcomes:[{{id:'a',title:'A'}},{{id:'b',title:'B'}}]}},true);
+                onProgress({{id:'n',outcomes:[{{id:'a',users:1,channel_points:1000}},{{id:'b',users:1,channel_points:9000}}]}});
+                await new Promise(r => setTimeout(r, 2200));
+                onProgress({{id:'n',outcomes:[{{id:'a',users:5,channel_points:31000}},{{id:'b',users:2,channel_points:9000}}]}});
+                await new Promise(r => setTimeout(r, {ms}));
+                return [+document.querySelector('[data-tw="c0"]').textContent, CFG.anim];
+            }})()""")
+        v0 = await pct_after("#anim=0", 50)
+        check(f"anim=0 — одразу кінцеве значення ({v0})", v0 == [78, 0])
+        v1 = await pct_after("#anim=1500", 300)
+        check(f"anim=1500 — ще в дорозі через 0.3 с ({v1})", 10 < v1[0] < 70 and v1[1] == 1500)
+        await pg.goto(URL + "#anim=abc"); await pg.reload()
+        check("сміття в anim → 400", await pg.evaluate("CFG.anim") == 400)
+
         # 8. параметри з #fragment (токен не йде на сервер); без token віджет нікуди не стукає
         await pg.goto(URL + "#client_id=abc&rows=3"); await pg.reload()
         check("параметри читаються з #", await pg.evaluate("CFG.clientId === 'abc' && CFG.rows === 3"))

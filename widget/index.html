@@ -118,7 +118,7 @@
     padding: 0 14px;
     font-weight: 800;
     font-size: 20px;
-    transition: flex-basis .4s cubic-bezier(.25,.8,.25,1), filter .6s, opacity .4s, box-shadow .4s;
+    transition: flex-basis var(--anim, .4s) cubic-bezier(.25,.8,.25,1), filter .6s, opacity .4s, box-shadow .4s;
     min-width: 64px;
     white-space: nowrap;
   }
@@ -140,7 +140,7 @@
     height: 100%; border-radius: 6px;
     display: flex; align-items: center; padding-left: 8px;
     font-size: 12px; font-weight: 800;
-    transition: width .4s cubic-bezier(.25,.8,.25,1), filter .6s;
+    transition: width var(--anim, .4s) cubic-bezier(.25,.8,.25,1), filter .6s;
   }
   .multi-row.loser .fill { filter: grayscale(.7) brightness(.7); }
   .multi-row.winner .line > span:first-child::after { content: "  🏆"; } /* лише назва варіанта, не вкладені числа */
@@ -392,6 +392,7 @@
      text_size=100               – розмір тексту, % (70–200): блоки з текстом збільшуються через zoom, картка лишається тієї ж ширини
      x=50, y=50                  – де центр картки, % ширини/висоти джерела; картка зі списками завжди лишається в кадрі
      size=100                    – ширина картки, % від максимальної (10–100)
+     anim=400                    – тривалість анімації чисел і смуг при оновленні ставок, мс (0–2000; 0 — миттєво)
      debug=1                     – показати журнал подій: коли Twitch надіслав, коли прийшло, скільки обробляли
      poll=1                      – експериментально: під час прогнозу ще й щосекунди питати ставки через Helix API
      preview=1                   – режим прев'ю для сторінки налаштувань (стани «ставки»/«результати», перетягування мишкою)
@@ -416,11 +417,13 @@ const CFG = {
   textSize: Math.min(2, Math.max(.7, (parseFloat(P.get("text_size")) || 100) / 100)),
   x: num("x", 50, 0, 100), y: num("y", 50, 0, 100), size: num("size", 100, 10, 100),
   preview: P.get("preview") === "1",
+  anim: num("anim", 400, 0, 2000),
   debug: P.get("debug") === "1",
   poll: P.get("poll") === "1",
 };
 if (CFG.preview) { CFG.hide = 0; CFG.lockHide = 0; CFG.volume = 0; } // у прев'ю нічого не ховається і не звучить
 document.documentElement.style.setProperty("--ts", CFG.textSize);
+document.documentElement.style.setProperty("--anim", CFG.anim + "ms");
 // slant = vice + нахил, cs2x = cs2 + іконки
 if (CFG.theme) document.body.classList.add(...({ slant: ["vice", "slant"], cs2x: ["cs2", "cs2x"] }[CFG.theme] || [CFG.theme]));
 const ROW_H = Math.round(28 * CFG.textSize); // рядок списку росте разом з текстом
@@ -532,7 +535,7 @@ function timerClass() {
 }
 
 /* ---------- плавна анімація чисел ---------- */
-const TWEEN_MS = 400; // коротко, щоб нові ставки з'являлись майже одразу, але не стрибали
+const TWEEN_MS = CFG.anim; // параметр anim; за замовчуванням 0.4 с — нові ставки видно майже одразу, але без стрибка
 let tw = {};                 // key -> {from, to, t0}
 let lastPc = null, lastKey = "", rafOn = false;
 const easeOut = t => 1 - Math.pow(1 - t, 3);
@@ -544,7 +547,7 @@ const FMT = {
 };
 function twVal(k, now = performance.now()) {
   const t = tw[k]; if (!t) return 0;
-  const p = Math.min(1, (now - t.t0) / TWEEN_MS);
+  const p = TWEEN_MS > 0 ? Math.min(1, (now - t.t0) / TWEEN_MS) : 1; // anim=0 — одразу кінцеве значення
   return t.from + (t.to - t.from) * easeOut(p);
 }
 function tweenTo(k, target) {
@@ -1004,6 +1007,13 @@ function previewPhase(phase) {
   // зупиняємо прокрутку списків у момент, коли вони заповнили своє місце, — щоб було видно, скільки місця займають
   rollAnims.forEach(an => { an.pause(); an.currentTime = 600 + CFG.rows * ROW_H / CFG.speed * 1000; });
 }
+// «Нова ставка» в прев'ю: додає бали випадковій стороні, щоб побачити анімацію оновлення (параметр anim)
+function previewBet() {
+  if (!state || state.status !== "active") previewPhase("active");
+  const i = Math.random() < .5 ? 0 : 1;
+  onProgress({ id: state.id, outcomes: state.outcomes.map((o, k) => ({ id: o.id, users: o.users + (k === i ? 1 : 0),
+    channel_points: o.channel_points + (k === i ? 2000 + Math.floor(Math.random() * 9000) : 0) })) });
+}
 function startPreview() {
   document.body.classList.add("preview");
   let drag = null;
@@ -1026,7 +1036,10 @@ function startPreview() {
     if (e.data.type === "st-widget-params") {
       for (const k of ["x", "y", "size"]) if (Number.isFinite(e.data[k])) CFG[k] = clamp(e.data[k], k === "size" ? 10 : 0, 100);
       fit();
-    } else if (e.data.type === "st-widget-phase") previewPhase(e.data.phase === "results" ? "results" : "active");
+    } else if (e.data.type === "st-widget-phase") {
+      if (e.data.phase === "bet") previewBet();
+      else previewPhase(e.data.phase === "results" ? "results" : "active");
+    }
   });
   previewPhase(P.get("phase") === "results" ? "results" : "active");
 }

@@ -133,6 +133,7 @@
     <div><label>Звук і при закритті ставок</label><input id="lock" type="checkbox"></div>
   </div>
   <div class="row">
+    <div><label>Тривалість анімації оновлень, мс <output id="anim-v">400</output></label><input id="anim" type="range" min="0" max="1500" step="50" value="400"></div>
     <div><label>Діагностика: журнал затримок подій у кутку віджета</label><input id="dbgchk" type="checkbox"></div>
     <div><label>Експеримент: щосекунди питати ставки через Helix (може бути швидше)</label><input id="pollchk" type="checkbox"></div>
   </div>
@@ -144,7 +145,7 @@
   <div class="row">
     <div><label>Розмір джерела в OBS, ширина</label><input id="p-sw" type="number" min="200" max="3840" value="1920"></div>
     <div><label>висота</label><input id="p-sh" type="number" min="100" max="2160" value="1080"></div>
-    <div class="vol-row" style="align-self:end"><button id="p-active" type="button">Ставки</button><button id="p-results" type="button">Результати</button></div>
+    <div class="vol-row" style="align-self:end"><button id="p-active" type="button">Ставки</button><button id="p-bet" type="button">+ Нова ставка</button><button id="p-results" type="button">Результати</button></div>
   </div>
   <div id="p-pv" class="pv"><iframe id="p-frame" title="Прев'ю прогнозу"></iframe></div>
   <p id="p-fitwarn" class="err" style="display:none">Картка з такими розміром і розташуванням не вміщається разом зі списками — віджет сам зменшився або підсунувся, щоб нічого не обрізалось.</p>
@@ -321,6 +322,7 @@ $("make").onclick = async () => {
     if ($("theme").value) p.set("theme", $("theme").value);
     if ($("tsize").value.trim() && $("tsize").value.trim() !== "100") p.set("text_size", $("tsize").value.trim());
     for (const [id, k, def] of P_LAYOUT) if ($(id).value !== def) p.set(k, $(id).value);
+    if ($("anim").value !== "400") p.set("anim", $("anim").value);
     if ($("dbgchk").checked) p.set("debug", "1");
     if ($("pollchk").checked) p.set("poll", "1");
     // параметри після # — фрагмент не йде на сервер, тож токен не потрапить у логи хостингу
@@ -370,6 +372,7 @@ function pHash() {
   if ($("tsize").value.trim() && $("tsize").value.trim() !== "100") p.set("text_size", $("tsize").value.trim());
   if ($("rows").value.trim() !== "5") p.set("rows", $("rows").value.trim());
   if (!$("res").checked) p.set("results", "0");
+  if ($("anim").value !== "400") p.set("anim", $("anim").value);
   for (const [id, k, def] of P_LAYOUT) if ($(id).value !== def) p.set(k, $(id).value);
   return p.toString();
 }
@@ -396,7 +399,9 @@ addEventListener("message", e => {
   else if (e.data?.type === "st-widget-fit") $("p-fitwarn").style.display = e.data.limited ? "block" : "none";
 });
 for (const [id] of P_LAYOUT) $(id).addEventListener("input", pSend);
-for (const id of ["theme", "tsize", "rows", "res", "speed", "p-sw", "p-sh"]) $(id).addEventListener("input", pReload);
+for (const id of ["theme", "tsize", "rows", "res", "speed", "anim", "p-sw", "p-sh"]) $(id).addEventListener("input", pReload);
+$("anim").addEventListener("input", () => $("anim-v").textContent = $("anim").value);
+$("p-bet").onclick = () => { pPhase = "active"; pFrame.contentWindow?.postMessage({ type: "st-widget-phase", phase: "bet" }, "*"); };
 $("p-active").onclick = () => { pPhase = "active"; pFrame.contentWindow?.postMessage({ type: "st-widget-phase", phase: "active" }, "*"); };
 $("p-results").onclick = () => { pPhase = "results"; pFrame.contentWindow?.postMessage({ type: "st-widget-phase", phase: "results" }, "*"); };
 $("p-reset").onclick = () => { for (const [id, , def] of P_LAYOUT) $(id).value = def; pSend(); };
