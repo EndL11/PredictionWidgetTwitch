@@ -118,7 +118,7 @@
     padding: 0 14px;
     font-weight: 800;
     font-size: 20px;
-    transition: flex-basis 1s cubic-bezier(.25,.8,.25,1), filter .6s, opacity .4s, box-shadow .4s;
+    transition: flex-basis .4s cubic-bezier(.25,.8,.25,1), filter .6s, opacity .4s, box-shadow .4s;
     min-width: 64px;
     white-space: nowrap;
   }
@@ -140,7 +140,7 @@
     height: 100%; border-radius: 6px;
     display: flex; align-items: center; padding-left: 8px;
     font-size: 12px; font-weight: 800;
-    transition: width 1s cubic-bezier(.25,.8,.25,1), filter .6s;
+    transition: width .4s cubic-bezier(.25,.8,.25,1), filter .6s;
   }
   .multi-row.loser .fill { filter: grayscale(.7) brightness(.7); }
   .multi-row.winner .line > span:first-child::after { content: "  🏆"; } /* лише назва варіанта, не вкладені числа */
@@ -360,6 +360,10 @@
     display: none;
   }
   #status.on { display: block; }
+  /* debug=1: журнал подій із затримками (для перевірки на реальному прогнозі) */
+  #dbg { position: fixed; top: 6px; left: 6px; z-index: 9; font: 12px/1.45 Consolas, monospace; color: #d6f5d6;
+         background: rgba(0,0,0,.78); padding: 6px 8px; border-radius: 4px; white-space: pre; text-shadow: none; display: none; }
+  #dbg.on { display: block; }
 </style>
 </head>
 <body>
@@ -370,6 +374,7 @@
     <div id="results"></div>
   </div></div>
   <div id="status"></div>
+  <div id="dbg"></div>
 
 <script>
 /* ================== CONFIG (з URL-параметрів) ==================
@@ -387,6 +392,8 @@
      text_size=100               – розмір тексту, % (70–200): блоки з текстом збільшуються через zoom, картка лишається тієї ж ширини
      x=50, y=50                  – де центр картки, % ширини/висоти джерела; картка зі списками завжди лишається в кадрі
      size=100                    – ширина картки, % від максимальної (10–100)
+     debug=1                     – показати журнал подій: коли Twitch надіслав, коли прийшло, скільки обробляли
+     poll=1                      – експериментально: під час прогнозу ще й щосекунди питати ставки через Helix API
      preview=1                   – режим прев'ю для сторінки налаштувань (стани «ставки»/«результати», перетягування мишкою)
      theme=vice|slant|hud|cs2|cs2x – vice: неоновий захід сонця; slant: vice з усім блоком під одним нахилом; hud: класичний ігровий HUD; cs2: тактичний HUD (сині проти помаранчевих); cs2x: cs2 + іконки й результати як кілфід (порожньо — стандартна)
 ================================================================= */
@@ -409,6 +416,8 @@ const CFG = {
   textSize: Math.min(2, Math.max(.7, (parseFloat(P.get("text_size")) || 100) / 100)),
   x: num("x", 50, 0, 100), y: num("y", 50, 0, 100), size: num("size", 100, 10, 100),
   preview: P.get("preview") === "1",
+  debug: P.get("debug") === "1",
+  poll: P.get("poll") === "1",
 };
 if (CFG.preview) { CFG.hide = 0; CFG.lockHide = 0; CFG.volume = 0; } // у прев'ю нічого не ховається і не звучить
 document.documentElement.style.setProperty("--ts", CFG.textSize);
@@ -492,12 +501,25 @@ function ratios(outs) {
   return outs.map(o => o.channel_points ? (total / o.channel_points).toFixed(2) + "x" : "—");
 }
 
+/* ---------- годинник Twitch ----------
+   Таймер до закриття ставок рахуємо не за годинником ПК (він може відставати на десятки секунд), а за часом Twitch:
+   кожне повідомлення EventSub має metadata.message_timestamp. Поправка = час Twitch − час ПК. Доставка лише
+   запізнює повідомлення (поправка виходить меншою), тож беремо найбільшу з останніх вимірів. */
+let clockSamples = [];
+function syncClock(ts) {
+  const t = Date.parse(String(ts).replace(/(\.\d{3})\d+/, "$1")); // наносекунди Twitch → мілісекунди
+  if (!Number.isFinite(t)) return;
+  clockSamples = [...clockSamples, t - Date.now()].slice(-12);
+}
+const clockOffset = () => clockSamples.length ? Math.max(...clockSamples) : 0;
+const twitchNow = () => Date.now() + clockOffset();
+
 function timerText() {
   if (!state) return "";
   if (state.status === "canceled") return "Скасовано";
   if (state.status === "resolved") return "Завершено";
   if (state.status === "locked") return "Ставки закрито";
-  const ms = new Date(state.locks_at) - Date.now();
+  const ms = new Date(state.locks_at) - twitchNow();
   if (ms <= 0) return "00:00";
   const s = Math.ceil(ms / 1000);
   return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
@@ -506,11 +528,11 @@ function timerClass() {
   const st = { locked: "locked", resolved: "ended", canceled: "canceled" }[state?.status];
   if (st) return st;
   // останні 10 с ставок (у темі cs2 таймер червоніє)
-  return state && new Date(state.locks_at) - Date.now() <= 10000 ? "low" : "";
+  return state && new Date(state.locks_at) - twitchNow() <= 10000 ? "low" : "";
 }
 
 /* ---------- плавна анімація чисел ---------- */
-const TWEEN_MS = 900;
+const TWEEN_MS = 400; // коротко, щоб нові ставки з'являлись майже одразу, але не стрибали
 let tw = {};                 // key -> {from, to, t0}
 let lastPc = null, lastKey = "", rafOn = false;
 const easeOut = t => 1 - Math.pow(1 - t, 3);
@@ -719,7 +741,7 @@ function showResults() {
 
 function tickTimer() {
   // час вийшов, а подія lock від Twitch ще не прийшла — все одно ховаємо
-  if (state?.status === "active" && new Date(state.locks_at) - Date.now() <= 0) scheduleLockHide();
+  if (state?.status === "active" && new Date(state.locks_at) - twitchNow() <= 0) scheduleLockHide();
   const t = document.getElementById("timer");
   if (t) { t.textContent = timerText(); t.className = (t.classList.contains("multi-timer") ? "multi-timer " : "") + timerClass(); }
 }
@@ -768,11 +790,15 @@ function onBegin(ev, silent = false) {
   render(); show();
   if (!silent) playStartSound();
 }
+const totalPts = outs => (outs || []).reduce((s, o) => s + (o.channel_points || 0), 0);
 function onProgress(ev) {
   if (!state || state.id !== ev.id) { onBegin(ev, true); }
+  // ставки лише ростуть: старіші дані (інше джерело чи пізня доставка) не перезаписують новіші
+  if (totalPts(ev.outcomes) < totalPts(state.outcomes)) return false;
   state.outcomes = mergeOutcomes(ev.outcomes);
   state.locks_at = ev.locks_at || state.locks_at;
   render();
+  return true;
 }
 function onLock(ev) {
   if (!state || state.id !== ev.id) onBegin(ev, true);
@@ -790,6 +816,22 @@ function onEnd(ev) {
   render(); show();
   const rollMs = showResults();
   scheduleHide(rollMs);
+}
+
+/* ---------- діагностика (debug=1) ----------
+   «в дорозі» = коли прийшло − коли Twitch надіслав (за годинником Twitch, див. syncClock; найшвидша доставка ≈ 0),
+   «обробка» = скільки віджет витратив на подію. */
+let dbgLines = [];
+function dbg(src, sentTs, procMs, pts) {
+  if (!CFG.debug) return;
+  const now = new Date(twitchNow());
+  const sent = sentTs ? Date.parse(String(sentTs).replace(/(\.\d{3})\d+/, "$1")) : NaN;
+  const travel = Number.isFinite(sent) ? Math.round(now - sent) + " мс" : "—";
+  const t = now.toISOString().slice(11, 23);
+  dbgLines = [`${t} ${src.padEnd(14)} в дорозі ${travel.padStart(7)}  обробка ${procMs.toFixed(1)} мс  бали ${pts ?? "—"}`, ...dbgLines].slice(0, 8);
+  const el = document.getElementById("dbg");
+  el.textContent = `поправка годинника ПК: ${Math.round(clockOffset() / 100) / 10} с\n` + dbgLines.join("\n");
+  el.className = "on";
 }
 
 /* ================== TWITCH ================== */
@@ -835,6 +877,23 @@ async function loadCurrent() {
   } catch (e) { console.warn(e); }
 }
 
+/* ---------- poll=1: експериментальне опитування Helix під час прогнозу ----------
+   Щосекунди беремо поточний прогноз; якщо балів більше, ніж уже показано, — оновлюємо (onProgress сам відкидає старіше).
+   Ліміт Helix — 800 запитів/хв на токен, 60/хв тут з запасом. Закриття й результат усе одно приходять через EventSub. */
+function startPolling() {
+  setInterval(async () => {
+    if (state?.status !== "active" || !broadcasterId) return;
+    try {
+      const t0 = performance.now();
+      const j = await helix(`predictions?broadcaster_id=${broadcasterId}&id=${encodeURIComponent(state.id)}`);
+      const p = j.data?.[0];
+      if (!p || p.id !== state.id || p.status !== "ACTIVE") return;
+      const outs = p.outcomes.map(o => ({ id: o.id, users: o.users, channel_points: o.channel_points }));
+      if (onProgress({ id: p.id, outcomes: outs })) dbg("Helix запит", null, performance.now() - t0, totalPts(outs)); // тут «обробка» включає сам запит
+    } catch (e) { console.warn(e); }
+  }, 1000);
+}
+
 const TYPES = ["channel.prediction.begin", "channel.prediction.progress",
                "channel.prediction.lock", "channel.prediction.end"];
 
@@ -850,6 +909,7 @@ function connect(url = "wss://eventsub.wss.twitch.tv/ws", isReconnect = false) {
     const msg = JSON.parse(m.data);
     const type = msg.metadata?.message_type;
     resetKeepalive();
+    if (msg.metadata?.message_timestamp) syncClock(msg.metadata.message_timestamp);
 
     if (type === "session_welcome") {
       keepaliveSec = msg.payload.session.keepalive_timeout_seconds || 10;
@@ -873,10 +933,12 @@ function connect(url = "wss://eventsub.wss.twitch.tv/ws", isReconnect = false) {
     }
     else if (type === "notification") {
       const st = msg.metadata.subscription_type, ev = msg.payload.event;
+      const t0 = performance.now();
       if (st.endsWith(".begin")) onBegin(ev);
       else if (st.endsWith(".progress")) onProgress(ev);
       else if (st.endsWith(".lock")) onLock(ev);
       else if (st.endsWith(".end")) onEnd(ev);
+      dbg("EventSub " + st.split(".").pop(), msg.metadata.message_timestamp, performance.now() - t0, totalPts(ev.outcomes));
     }
     else if (type === "revocation") {
       setStatus("Підписку відкликано: " + msg.payload.subscription.status);
@@ -981,6 +1043,7 @@ function startPreview() {
     broadcasterId = await validateToken();
     await loadCurrent();
     connect();
+    if (CFG.poll) startPolling();
   } catch (e) { setStatus(e.message); console.error(e); }
 })();
 </script>

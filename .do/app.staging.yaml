@@ -1,0 +1,13 @@
+# Тестовий сайт (staging): розгортає гілку dev. Прод — .do/app.yaml (гілка main).
+# Створити один раз: DigitalOcean → Apps → Create App → імпорт цього файлу (або вручну: той самий репозиторій, гілка dev).
+name: streamertools-staging
+static_sites:
+- name: streamertools-staging
+  environment_slug: html
+  github:
+    repo: EndL11/PredictionWidgetTwitch
+    branch: dev
+    deploy_on_push: true
+  index_document: index.html
+  routes:
+  - path: /

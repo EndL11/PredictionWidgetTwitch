@@ -1,0 +1,31 @@
+# Автотести StreamerTools: на кожен пуш у main/dev і на кожен pull request.
+# Зливати dev → main лише коли цей прогін зелений.
+name: tests
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Playwright + Chromium
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Віджет прогнозів
+        run: python tests/test_lifecycle.py
+      - name: Таймер марафону
+        run: python tests/test_timer.py
+      - name: Сторінка налаштувань
+        run: python tests/test_setup.py

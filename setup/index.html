@@ -132,6 +132,10 @@
       <div class="vol-row"><input id="vol" type="range" min="0" max="100" step="5" value="50"><button id="vol-test" type="button">▶ Прослухати</button></div></div>
     <div><label>Звук і при закритті ставок</label><input id="lock" type="checkbox"></div>
   </div>
+  <div class="row">
+    <div><label>Діагностика: журнал затримок подій у кутку віджета</label><input id="dbgchk" type="checkbox"></div>
+    <div><label>Експеримент: щосекунди питати ставки через Helix (може бути швидше)</label><input id="pollchk" type="checkbox"></div>
+  </div>
   <label>Свій звук на старті (шлях до mp3/wav або URL; порожньо — вбудований дзвіночок)</label>
   <input id="sound" placeholder="наприклад: file:///C:/Stream/sounds/start.mp3">
 
@@ -317,6 +321,8 @@ $("make").onclick = async () => {
     if ($("theme").value) p.set("theme", $("theme").value);
     if ($("tsize").value.trim() && $("tsize").value.trim() !== "100") p.set("text_size", $("tsize").value.trim());
     for (const [id, k, def] of P_LAYOUT) if ($(id).value !== def) p.set(k, $(id).value);
+    if ($("dbgchk").checked) p.set("debug", "1");
+    if ($("pollchk").checked) p.set("poll", "1");
     // параметри після # — фрагмент не йде на сервер, тож токен не потрапить у логи хостингу
     $("out").textContent = base + "#" + p; $("out").style.display = "block"; $("copy").style.display = "inline-block";
     if (!$("t-channel").value) $("t-channel").value = j.login; // підставити канал і для таймера

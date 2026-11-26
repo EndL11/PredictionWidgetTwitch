@@ -38,7 +38,7 @@ async def main():
         await pg.evaluate("onProgress({id:'t',outcomes:[{id:'a',users:1,channel_points:1000},{id:'b',users:1,channel_points:9000}]})")
         await pg.wait_for_timeout(1200)
         await pg.evaluate("onProgress({id:'t',outcomes:[{id:'a',users:5,channel_points:30000},{id:'b',users:2,channel_points:10000}]})")
-        await pg.wait_for_timeout(250)
+        await pg.wait_for_timeout(100)  # анімація чисел ~0.4 с — беремо значення на її початку
         mid = await pg.evaluate("document.querySelector('[data-tw=\"c0\"]').textContent")
         check(f"плавний перехід відсотків (проміжне значення {mid})", 10 < int(mid) < 75)
 
@@ -117,6 +117,31 @@ async def main():
         await pg.wait_for_timeout(800)
         rr = await pg.evaluate("[document.getElementById('results').getBoundingClientRect().top, card.getBoundingClientRect().right, limited]")
         check(f"x=100 y=0: списки й картка в кадрі, limited ({[round(v) if isinstance(v, float) else v for v in rr]})", rr[0] >= 0 and rr[1] <= 1920.5 and rr[2] is True)
+
+        # 7г. годинник Twitch: ПК відстає на 40 с — таймер ставок має йти за часом Twitch (message_timestamp EventSub)
+        await pg.goto(URL); await pg.reload()
+        tt = await pg.evaluate("""(() => {
+            const twitch = Date.now() + 40000;                       // справжній час (Twitch) на 40 с попереду ПК
+            syncClock(new Date(twitch).toISOString().replace("Z", "123456Z"));  // наносекунди, як у Twitch
+            onBegin({id:'k',title:'K',locks_at:new Date(twitch + 60000).toISOString(),
+                outcomes:[{id:'a',title:'A'},{id:'b',title:'B'}]},true);
+            return [document.getElementById('timer').textContent, Math.round(clockOffset() / 1000)];
+        })()""")
+        check(f"таймер за годинником Twitch, а не ПК ({tt[0]}, поправка {tt[1]} с)", tt[0] in ("01:00", "00:59") and tt[1] == 40)
+
+        # 7д. старіші дані не перезаписують новіші (EventSub і Helix можуть приходити не по черзі)
+        r = await pg.evaluate("""(() => {
+            onBegin({id:'g',title:'G',locks_at:new Date(Date.now()+60000).toISOString(),outcomes:[{id:'a',title:'A'},{id:'b',title:'B'}]},true);
+            const ok1 = onProgress({id:'g',outcomes:[{id:'a',users:3,channel_points:5000},{id:'b',users:2,channel_points:3000}]});
+            const ok2 = onProgress({id:'g',outcomes:[{id:'a',users:2,channel_points:4000},{id:'b',users:2,channel_points:3000}]});
+            return [ok1, ok2, state.outcomes[0].channel_points];
+        })()""")
+        check(f"старіші ставки відкидаються ({r})", r == [True, False, 5000])
+
+        # 7е. debug=1: журнал подій із затримкою «в дорозі»
+        await pg.goto(URL + "#debug=1"); await pg.reload()
+        txt = await pg.evaluate("dbg('EventSub progress', new Date(twitchNow() - 350).toISOString(), 0.4, 8000), document.getElementById('dbg').textContent")
+        check(f"діагностика показує затримку ({txt.splitlines()[-1].strip()[:60]})", "в дорозі" in txt and "мс" in txt and await pg.is_visible("#dbg"))
 
         # 8. параметри з #fragment (токен не йде на сервер); без token віджет нікуди не стукає
         await pg.goto(URL + "#client_id=abc&rows=3"); await pg.reload()
