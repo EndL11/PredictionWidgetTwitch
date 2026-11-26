@@ -55,7 +55,8 @@ async def main():
         check("знову видимий після end", await vis())
         check("списки результатів показані", await pg.evaluate("document.getElementById('results').classList.contains('on')"))
         # картка по центру: списки над нею не мають вилазити за верх джерела 680×360 (offsetTop ігнорує transform)
-        rtop = await pg.evaluate("card.offsetTop + document.getElementById('results').offsetTop")
+        await pg.wait_for_timeout(300)  # дочекатися кінця анімації появи картки (.45 с)
+        rtop = await pg.evaluate("document.getElementById('results').getBoundingClientRect().top")
         check(f"списки вміщаються над карткою (top={rtop})", rtop >= 0)
         await pg.wait_for_timeout(3000); check("схований після результатів", not await vis())
 
@@ -101,9 +102,32 @@ async def main():
         rt = await pg.evaluate("document.getElementById('results').getBoundingClientRect().top")
         check(f"з text_size=150 списки вміщаються (top={rt:.0f})", rt >= 0)
 
+        # 7в. позиція й розмір: x/y/size, картка зі списками лишається в кадрі
+        await pg.goto(URL + "#x=25&y=60&size=50"); await pg.reload()
+        await pg.evaluate("""onBegin({id:'p',title:'P',locks_at:new Date(Date.now()+60000).toISOString(),
+            outcomes:[{id:'a',title:'A'},{id:'b',title:'B'}]},true)""")
+        await pg.wait_for_timeout(600)
+        x, y, w, h = await pg.evaluate("(r => [r.x, r.y, r.width, r.height])(card.getBoundingClientRect())")
+        check(f"x=25 y=60 size=50 ({x + w/2:.0f}, {y + h/2:.0f}, ширина {w:.0f})", abs(x + w/2 - 480) < 3 and abs(y + h/2 - 648) < 3 and abs(w - 1920 * .5 * 640 / 660) < 3)
+        await pg.goto(URL + "#x=100&y=0"); await pg.reload()
+        await pg.evaluate("""onBegin({id:'e',title:'E',locks_at:new Date(Date.now()+60000).toISOString(),
+            outcomes:[{id:'a',title:'A'},{id:'b',title:'B'}]},true)""")
+        await pg.evaluate("""onEnd({id:'e',status:'resolved',winning_outcome_id:'a',outcomes:[{id:'a',top_predictors:[0,1,2,3,4,5].map(k=>({user_name:'w'+k,channel_points_used:100,channel_points_won:200}))},
+            {id:'b',top_predictors:[{user_name:'l',channel_points_used:50,channel_points_won:null}]}]})""")
+        await pg.wait_for_timeout(800)
+        rr = await pg.evaluate("[document.getElementById('results').getBoundingClientRect().top, card.getBoundingClientRect().right, limited]")
+        check(f"x=100 y=0: списки й картка в кадрі, limited ({[round(v) if isinstance(v, float) else v for v in rr]})", rr[0] >= 0 and rr[1] <= 1920.5 and rr[2] is True)
+
         # 8. параметри з #fragment (токен не йде на сервер); без token віджет нікуди не стукає
         await pg.goto(URL + "#client_id=abc&rows=3"); await pg.reload()
         check("параметри читаються з #", await pg.evaluate("CFG.clientId === 'abc' && CFG.rows === 3"))
+        check("гучність за замовчуванням 0.5", await pg.evaluate("CFG.volume") == 0.5)
+        await pg.goto(URL + "#volume=abc"); await pg.reload()
+        check("сміття в volume → за замовчуванням", await pg.evaluate("CFG.volume") == 0.5)
+        await pg.goto(URL + "#volume=0"); await pg.reload()
+        check("volume=0 — без звуку (аудіоконтекст не створюється)", await pg.evaluate("playStartSound(), audioCtx === null"))
+        await pg.goto(URL + "#volume=0.3"); await pg.reload()
+        check("м'який дзвіночок грає без помилок", await pg.evaluate("playStartSound(), audioCtx !== null"))
         await pg.goto(URL + "#theme=vice"); await pg.reload()  # зміна лише # не перезавантажує сторінку
         check("theme=vice вмикає тему", await pg.evaluate("document.body.classList.contains('vice')"))
         await pg.goto(URL + "#theme=hud"); await pg.reload()

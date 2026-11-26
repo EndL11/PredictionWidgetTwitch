@@ -28,6 +28,10 @@ async def main():
         await pg.goto(URL + "#predictions"); await pg.reload()
         check("#predictions відкриває прогнози", await on("predictions"))
         check("стиль прогнозів за замовчуванням — GTA 6", await pg.evaluate("document.getElementById('theme').value") == "vice")
+        await pg.fill("#vol", "30"); await pg.dispatch_event("#vol", "input")
+        check("повзунок гучності показує значення", await pg.evaluate("document.getElementById('vol-v').textContent") == "30")
+        await pg.click("#vol-test")  # «Прослухати» не має кидати помилок
+        await pg.wait_for_timeout(200)
 
         # 2. посилання таймера з керуванням з чату
         await pg.goto(URL + "#timer"); await pg.reload()
@@ -71,6 +75,26 @@ async def main():
         await pg.fill("#t-channel", "abc"); await pg.click("#t-make")
         out = await pg.evaluate("document.getElementById('t-out').textContent")
         check(f"розташування в посиланні ({out.split('#')[1]})", "x=20" in out and "size=40" in out and "title_x=" in out and "preview" not in out and "start" not in out)
+
+        # 2в. прев'ю прогнозу: стан ставок, повзунок розміру, перетягування, результати, зміна стилю перезавантажує прев'ю
+        await pg.goto(URL + "#predictions"); await pg.reload(); await pg.wait_for_timeout(1500)
+        await pg.locator("#p-pv").scroll_into_view_if_needed()
+        pf = pg.frame_locator("#p-frame")
+        check("прев'ю прогнозу показує картку", await pf.locator("body.preview #card.show").count() == 1)
+        await pg.fill("#p-size", "50"); await pg.dispatch_event("#p-size", "input"); await pg.wait_for_timeout(300)
+        cw = (await pf.locator("#card").bounding_box())["width"]
+        await pg.fill("#p-size", "100"); await pg.dispatch_event("#p-size", "input"); await pg.wait_for_timeout(300)
+        check("повзунок розміру міняє картку", (await pf.locator("#card").bounding_box())["width"] > cw * 1.5)
+        cb = await pf.locator("#card").bounding_box()
+        await pg.mouse.move(cb["x"] + cb["width"] / 2, cb["y"] + cb["height"] / 2); await pg.mouse.down()
+        await pg.mouse.move(cb["x"] + cb["width"] / 2, cb["y"] + cb["height"] / 2 + 30, steps=4); await pg.mouse.up()
+        await pg.wait_for_timeout(200)
+        check("перетягування картки оновлює повзунок y", await pg.input_value("#p-y") != "50")
+        await pg.click("#p-results"); await pg.wait_for_timeout(600)
+        check("кнопка «Результати» показує списки", await pf.locator("#results.on .prow").count() > 0)
+        await pg.select_option("#theme", "cs2x"); await pg.wait_for_timeout(1500)
+        check("зміна стилю перезавантажує прев'ю й зберігає стан", await pf.locator("body.cs2x #results.on").count() == 1)
+        check("розташування йде в прев'ю", "y=" in await pg.evaluate("pHash()"))
 
         # 3. повернення з Twitch: підроблений state відхиляється, хеш прибирається
         await pg.goto(URL + "#access_token=fake&state=evil"); await pg.reload()

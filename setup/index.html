@@ -43,6 +43,21 @@
         background: linear-gradient(180deg, #1b2a4a, #3d5a6c 60%, #7a8b6a); }
   .pv iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; background: transparent; }
   label output { color: #fff; font-weight: 600; }
+  /* повзунки в стилі сторінки: заливка до позиції (--p ставить fillRange), білий кружечок у фіолетовій обвідці */
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 26px; padding: 0; margin: 6px 0 0;
+                      border: 0; background: transparent; cursor: pointer; --p: 50%; }
+  input[type=range]:focus { outline: none; }
+  input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px;
+    background: linear-gradient(90deg, #9147ff 0 var(--p), #3a3a3d var(--p) 100%); }
+  input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: #3a3a3d; }
+  input[type=range]::-moz-range-progress { height: 6px; border-radius: 3px; background: #9147ff; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%;
+    background: #fff; border: 3px solid #9147ff; box-shadow: 0 0 0 4px rgba(145,71,255,.18); transition: box-shadow .15s; }
+  input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid #9147ff; }
+  input[type=range]:hover::-webkit-slider-thumb, input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 7px rgba(145,71,255,.28); }
+  .vol-row { display: flex; align-items: center; gap: 10px; }
+  .vol-row input[type=range] { margin: 0; }
+  .vol-row button { margin: 0; white-space: nowrap; padding: 7px 12px; }
   td { border-top: 1px solid #2f2f35; padding: 6px 8px; vertical-align: top; }
 </style>
 </head>
@@ -113,11 +128,28 @@
   <div class="row">
     <div><label>Сховати після закриття ставок, с (0 = ні)</label><input id="lockhide" value="5"></div>
     <div><label>Сховати після результатів, с (0 = ні)</label><input id="hide" value="5"></div>
-    <div><label>Гучність (0–1)</label><input id="vol" value="0.7"></div>
+    <div style="grid-column: span 2"><label>Гучність звуку, % <output id="vol-v">50</output></label>
+      <div class="vol-row"><input id="vol" type="range" min="0" max="100" step="5" value="50"><button id="vol-test" type="button">▶ Прослухати</button></div></div>
     <div><label>Звук і при закритті ставок</label><input id="lock" type="checkbox"></div>
   </div>
   <label>Свій звук на старті (шлях до mp3/wav або URL; порожньо — вбудований дзвіночок)</label>
   <input id="sound" placeholder="наприклад: file:///C:/Stream/sounds/start.mp3">
+
+  <h2>4. Розташування і прев'ю</h2>
+  <p class="muted">Тягніть картку мишкою, щоб пересунути. Кнопки нижче показують стан під час ставок і з результатами (зі списками ніків, які займають місце над карткою). Рамку видно лише тут.</p>
+  <div class="row">
+    <div><label>Розмір джерела в OBS, ширина</label><input id="p-sw" type="number" min="200" max="3840" value="1920"></div>
+    <div><label>висота</label><input id="p-sh" type="number" min="100" max="2160" value="1080"></div>
+    <div class="vol-row" style="align-self:end"><button id="p-active" type="button">Ставки</button><button id="p-results" type="button">Результати</button></div>
+  </div>
+  <div id="p-pv" class="pv"><iframe id="p-frame" title="Прев'ю прогнозу"></iframe></div>
+  <p id="p-fitwarn" class="err" style="display:none">Картка з такими розміром і розташуванням не вміщається разом зі списками — віджет сам зменшився або підсунувся, щоб нічого не обрізалось.</p>
+  <div class="row">
+    <div><label>По горизонталі, % <output id="p-x-v"></output></label><input id="p-x" type="range" min="0" max="100" step="0.5" value="50"></div>
+    <div><label>По вертикалі, % <output id="p-y-v"></output></label><input id="p-y" type="range" min="0" max="100" step="0.5" value="50"></div>
+    <div><label>Розмір картки, % <output id="p-size-v"></output></label><input id="p-size" type="range" min="10" max="100" step="1" value="100"></div>
+    <div><button id="p-reset" type="button">Скинути розташування</button></div>
+  </div>
 
   <button id="make">Згенерувати посилання для OBS</button>
   <p id="msg"></p>
@@ -207,6 +239,11 @@
 <script>
 const $ = id => document.getElementById(id);
 
+/* ---------- повзунки: заливка до поточного значення ---------- */
+function fillRange(r) { r.style.setProperty("--p", (r.value - r.min) / (r.max - r.min) * 100 + "%"); }
+const fillRanges = () => document.querySelectorAll("input[type=range]").forEach(fillRange);
+document.addEventListener("input", e => { if (e.target.type === "range") fillRange(e.target); });
+
 /* ---------- вкладки ---------- */
 function showTab(name) {
   if (!$("tab-" + name)) name = "overview";
@@ -270,7 +307,7 @@ $("make").onclick = async () => {
     const base = new URL("../widget/", location.href.split(/[?#]/)[0]).href;
     const p = new URLSearchParams({ client_id: cid, token });
     if ($("sound").value.trim()) p.set("sound", $("sound").value.trim());
-    if ($("vol").value.trim() !== "0.7") p.set("volume", $("vol").value.trim());
+    if ($("vol").value !== "50") p.set("volume", String($("vol").value / 100));
     if ($("hide").value.trim() !== "5") p.set("hide", $("hide").value.trim());
     if ($("lockhide").value.trim() !== "5") p.set("lock_hide", $("lockhide").value.trim());
     if ($("lock").checked) p.set("lock_sound", "1");
@@ -279,13 +316,90 @@ $("make").onclick = async () => {
     if (!$("res").checked) p.set("results", "0");
     if ($("theme").value) p.set("theme", $("theme").value);
     if ($("tsize").value.trim() && $("tsize").value.trim() !== "100") p.set("text_size", $("tsize").value.trim());
+    for (const [id, k, def] of P_LAYOUT) if ($(id).value !== def) p.set(k, $(id).value);
     // параметри після # — фрагмент не йде на сервер, тож токен не потрапить у логи хостингу
     $("out").textContent = base + "#" + p; $("out").style.display = "block"; $("copy").style.display = "inline-block";
     if (!$("t-channel").value) $("t-channel").value = j.login; // підставити канал і для таймера
     msg.className = "ok"; msg.textContent = `✔ Канал: ${j.login}. Токен дійсний ще ~${Math.round(j.expires_in / 86400)} дн.`;
   } catch (e) { msg.className = "err"; msg.textContent = "Помилка: " + e.message; }
 };
+// «Прослухати»: той самий м'який дзвіночок, що й у віджеті (копія chime з widget/index.html).
+// Свій файл звуку тут не програємо: шлях file:/// з сайту браузер не відкриє, а в OBS він працює.
+const gainOf = v => v * v;
+function chime(ctx, volume) {
+  const t0 = ctx.currentTime;
+  const master = ctx.createGain(), lp = ctx.createBiquadFilter();
+  master.gain.value = gainOf(volume);
+  lp.type = "lowpass"; lp.frequency.value = 2200;
+  master.connect(lp).connect(ctx.destination);
+  [[329.63, 0], [392.0, 0.13], [523.25, 0.26], [659.25, 0.39]].forEach(([f, d]) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "sine"; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t0 + d);
+    g.gain.linearRampToValueAtTime(0.32, t0 + d + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + d + 0.9);
+    o.connect(g).connect(master);
+    o.start(t0 + d); o.stop(t0 + d + 0.95);
+  });
+}
+let testCtx = null;
+$("vol").oninput = () => $("vol-v").textContent = $("vol").value;
+$("vol-test").onclick = () => {
+  testCtx = testCtx || new AudioContext();
+  testCtx.resume();
+  chime(testCtx, $("vol").value / 100);
+};
 $("copy").onclick = () => navigator.clipboard.writeText($("out").textContent).then(() => $("copy").textContent = "Скопійовано ✔");
+
+/* ---------- прев'ю прогнозу ----------
+   iframe з widget/ у режимі preview=1 (фіксовані стани, без Twitch і звуку). Вигляд (стиль, текст, списки) —
+   перезавантаження iframe; розташування — повідомленням без перезавантаження; перетягування повертає x/y. */
+const WIDGET_URL = new URL(location.protocol === "file:" ? "../widget/index.html" : "../widget/", location.href.split(/[?#]/)[0]).href;
+const P_LAYOUT = [["p-x", "x", "50"], ["p-y", "y", "50"], ["p-size", "size", "100"]];
+const pFrame = $("p-frame");
+let pPhase = "active";
+function pHash() {
+  const p = new URLSearchParams({ preview: "1", phase: pPhase });
+  if ($("theme").value) p.set("theme", $("theme").value);
+  if ($("tsize").value.trim() && $("tsize").value.trim() !== "100") p.set("text_size", $("tsize").value.trim());
+  if ($("rows").value.trim() !== "5") p.set("rows", $("rows").value.trim());
+  if (!$("res").checked) p.set("results", "0");
+  for (const [id, k, def] of P_LAYOUT) if ($(id).value !== def) p.set(k, $(id).value);
+  return p.toString();
+}
+function pSize() {
+  const sw = Math.max(200, +$("p-sw").value || 1920), sh = Math.max(100, +$("p-sh").value || 1080);
+  const k = $("p-pv").clientWidth / sw;
+  pFrame.width = sw; pFrame.height = sh;
+  pFrame.style.transform = `scale(${k})`;
+  $("p-pv").style.height = sh * k + "px";
+}
+function pValues() { for (const [id] of P_LAYOUT) $(id + "-v").textContent = $(id).value; fillRanges(); }
+let pReloadT = 0;
+// ?r=N — щоб iframe справді перезавантажився: зміна лише частини після # сторінку не перезавантажує (віджет ?r ігнорує)
+let pLoads = 0;
+function pLoad() { pSize(); pFrame.src = WIDGET_URL + "?r=" + (++pLoads) + "#" + pHash(); }
+const pReload = () => { clearTimeout(pReloadT); pReloadT = setTimeout(pLoad, 250); };
+function pSend() {
+  pValues();
+  pFrame.contentWindow?.postMessage({ type: "st-widget-params", x: +$("p-x").value, y: +$("p-y").value, size: +$("p-size").value }, "*");
+}
+addEventListener("message", e => {
+  if (e.source !== pFrame.contentWindow) return; // лише від нашого прев'ю
+  if (e.data?.type === "st-widget-layout") { $("p-x").value = e.data.x; $("p-y").value = e.data.y; pValues(); }
+  else if (e.data?.type === "st-widget-fit") $("p-fitwarn").style.display = e.data.limited ? "block" : "none";
+});
+for (const [id] of P_LAYOUT) $(id).addEventListener("input", pSend);
+for (const id of ["theme", "tsize", "rows", "res", "speed", "p-sw", "p-sh"]) $(id).addEventListener("input", pReload);
+$("p-active").onclick = () => { pPhase = "active"; pFrame.contentWindow?.postMessage({ type: "st-widget-phase", phase: "active" }, "*"); };
+$("p-results").onclick = () => { pPhase = "results"; pFrame.contentWindow?.postMessage({ type: "st-widget-phase", phase: "results" }, "*"); };
+$("p-reset").onclick = () => { for (const [id, , def] of P_LAYOUT) $(id).value = def; pSend(); };
+addEventListener("resize", pSize);
+let pReady = false;
+function maybeInitPPreview() { if (!pReady && $("tab-predictions").classList.contains("on")) { pReady = true; pLoad(); } }
+addEventListener("hashchange", maybeInitPPreview);
+maybeInitPPreview();
+pValues();
 
 /* ---------- ТАЙМЕР ---------- */
 $("t-channel").value = localStorage.getItem("st_channel") || "";
@@ -354,7 +468,7 @@ function sizePreview() {
   frame.style.transform = `scale(${k})`;
   $("t-pv").style.height = sh * k + "px";
 }
-function showValues() { for (const [id] of LAYOUT) $(id + "-v").textContent = $(id).value; }
+function showValues() { for (const [id] of LAYOUT) $(id + "-v").textContent = $(id).value; fillRanges(); }
 let pvQueued = false;
 function sendPreview() {
   showValues();
@@ -362,9 +476,10 @@ function sendPreview() {
   pvQueued = true;
   requestAnimationFrame(() => { pvQueued = false; frame.contentWindow?.postMessage({ type: "st-timer-params", hash: previewHash() }, "*"); });
 }
+let tLoads = 0;
 function loadPreview() {
   sizePreview();
-  frame.src = TIMER_URL + "#" + previewHash();
+  frame.src = TIMER_URL + "?r=" + (++tLoads) + "#" + previewHash(); // ?r=N — див. pLoad
 }
 addEventListener("message", e => {
   if (e.source !== frame.contentWindow) return; // лише від нашого прев'ю

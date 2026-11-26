@@ -37,6 +37,10 @@
     transition: opacity .45s ease, transform .45s ease;
   }
   #card.show { opacity: 1; transform: none; }
+  /* #pos ставить центр картки в точку x/y (px рахує fit()); за замовчуванням — центр джерела */
+  #pos { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+  /* прев'ю в налаштуваннях: картку можна тягати мишкою */
+  body.preview #card { cursor: move; outline: 3px dashed rgba(255,255,255,.4); outline-offset: 6px; touch-action: none; }
   /* text_size: збільшуємо блоки з текстом; ширина в них та сама (zoom на блоці з width:auto), тож розкладка просто стає крупнішою */
   #title, #body > .duo-head, #body > .bar, #body > .multi-row, #body > .multi-timer, #banner, .prow .pill { zoom: var(--ts, 1); }
   #body { position: relative; }
@@ -359,12 +363,12 @@
 </style>
 </head>
 <body>
-  <div id="card">
+  <div id="pos"><div id="card">
     <div id="title"></div>
     <div id="body"></div>
     <div id="banner"></div>
     <div id="results"></div>
-  </div>
+  </div></div>
   <div id="status"></div>
 
 <script>
@@ -372,7 +376,7 @@
    widget/#client_id=XXX&token=YYY   (після # — фрагмент не йде на сервер і в його логи; старий формат ?… теж працює)
    Необов'язкові:
      sound=URL_або_шлях_до_mp3   – свій звук на старті (інакше вбудований)
-     volume=0.0..1.0             – гучність (за замовч. 0.7)
+     volume=0.0..1.0             – гучність (за замовч. 0.5; на слух квадратична). 0 = без звуку
      hide=5                      – через скільки секунд сховати після результатів (після прокрутки списків; 0 = не ховати)
      lock_hide=5                 – через скільки секунд сховати після закриття ставок (за таймером або вручну; 0 = не ховати)
      lock_sound=1                – також грати звук при закритті ставок
@@ -381,14 +385,19 @@
      speed=35                    – швидкість прокрутки результатів (пікселів/сек)
      results=0                   – вимкнути списки переможців/програвших
      text_size=100               – розмір тексту, % (70–200): блоки з текстом збільшуються через zoom, картка лишається тієї ж ширини
+     x=50, y=50                  – де центр картки, % ширини/висоти джерела; картка зі списками завжди лишається в кадрі
+     size=100                    – ширина картки, % від максимальної (10–100)
+     preview=1                   – режим прев'ю для сторінки налаштувань (стани «ставки»/«результати», перетягування мишкою)
      theme=vice|slant|hud|cs2|cs2x – vice: неоновий захід сонця; slant: vice з усім блоком під одним нахилом; hud: класичний ігровий HUD; cs2: тактичний HUD (сині проти помаранчевих); cs2x: cs2 + іконки й результати як кілфід (порожньо — стандартна)
 ================================================================= */
 const P = new URLSearchParams(location.hash.length > 1 ? location.hash.slice(1) : location.search);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const num = (k, def, a, b) => { const v = parseFloat(P.get(k)); return clamp(Number.isFinite(v) ? v : def, a, b); };
 const CFG = {
   clientId: P.get("client_id") || "",
   token: (P.get("token") || "").replace(/^oauth:/, ""),
   sound: P.get("sound") || "",
-  volume: Math.min(1, Math.max(0, parseFloat(P.get("volume") ?? "0.7"))),
+  volume: (v => Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.5)(parseFloat(P.get("volume"))), // сміття → за замовчуванням
   hide: parseInt(P.get("hide") ?? "5", 10),
   lockHide: parseInt(P.get("lock_hide") ?? "5", 10),
   lockSound: P.get("lock_sound") === "1",
@@ -398,7 +407,10 @@ const CFG = {
   results: P.get("results") !== "0",
   theme: ["vice", "slant", "hud", "cs2", "cs2x"].includes(P.get("theme")) ? P.get("theme") : "", // лише відомі теми, бо значення стає класом
   textSize: Math.min(2, Math.max(.7, (parseFloat(P.get("text_size")) || 100) / 100)),
+  x: num("x", 50, 0, 100), y: num("y", 50, 0, 100), size: num("size", 100, 10, 100),
+  preview: P.get("preview") === "1",
 };
+if (CFG.preview) { CFG.hide = 0; CFG.lockHide = 0; CFG.volume = 0; } // у прев'ю нічого не ховається і не звучить
 document.documentElement.style.setProperty("--ts", CFG.textSize);
 // slant = vice + нахил, cs2x = cs2 + іконки
 if (CFG.theme) document.body.classList.add(...({ slant: ["vice", "slant"], cs2x: ["cs2", "cs2x"] }[CFG.theme] || [CFG.theme]));
@@ -419,30 +431,38 @@ let timerInt = null, hideTimeout = null, lockHideArmed = false;
 
 /* ================== ЗВУК ================== */
 let audioCtx = null;
+// гучність на слух не лінійна: квадрат повзунка дає рівномірніший хід (50% звучить приблизно вдвічі тихше за 100%)
+const gainOf = v => v * v;
+// вбудований м'який «дзинь»: синус, на октаву нижче, плавна атака й фільтр зрізає різкі верхи.
+// Та сама функція (копія) є в setup/index.html для кнопки «Прослухати».
+function chime(ctx, volume) {
+  const t0 = ctx.currentTime;
+  const master = ctx.createGain(), lp = ctx.createBiquadFilter();
+  master.gain.value = gainOf(volume);
+  lp.type = "lowpass"; lp.frequency.value = 2200;
+  master.connect(lp).connect(ctx.destination);
+  [[329.63, 0], [392.0, 0.13], [523.25, 0.26], [659.25, 0.39]].forEach(([f, d]) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "sine"; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t0 + d);
+    g.gain.linearRampToValueAtTime(0.32, t0 + d + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + d + 0.9);
+    o.connect(g).connect(master);
+    o.start(t0 + d); o.stop(t0 + d + 0.95);
+  });
+}
 function playStartSound() {
+  if (CFG.volume <= 0) return;
   if (CFG.sound) {
     const a = new Audio(CFG.sound);
-    a.volume = CFG.volume;
+    a.volume = gainOf(CFG.volume);
     a.play().catch(e => console.warn("sound:", e));
     return;
   }
-  // вбудований «дзинь» через Web Audio
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === "suspended") audioCtx.resume();
-    const t0 = audioCtx.currentTime;
-    const master = audioCtx.createGain();
-    master.gain.value = CFG.volume;
-    master.connect(audioCtx.destination);
-    [[659.25, 0], [783.99, 0.12], [1046.5, 0.24], [1318.5, 0.36]].forEach(([f, d]) => {
-      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = "triangle"; o.frequency.value = f;
-      g.gain.setValueAtTime(0, t0 + d);
-      g.gain.linearRampToValueAtTime(0.5, t0 + d + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.001, t0 + d + 0.6);
-      o.connect(g).connect(master);
-      o.start(t0 + d); o.stop(t0 + d + 0.65);
-    });
+    chime(audioCtx, CFG.volume);
   } catch (e) { console.warn(e); }
 }
 
@@ -533,8 +553,18 @@ function fit() {
   const head = bodyEl.querySelector(".duo-head");
   const a = ((head || bodyEl).getBoundingClientRect().top - cr.top) / s;
   const above = CFG.results ? Math.max(0, CFG.rows * ROW_H + 4 - a) : 0;
-  card.style.zoom = Math.min(innerWidth / 660, (innerHeight - 20) / (h + 2 * above));
+  const want = innerWidth * CFG.size / 100 / 660;
+  const z = Math.min(want, (innerHeight - 20) / (h + 2 * above));
+  card.style.zoom = z;
+  // центр картки в x/y, але так, щоб картка й списки над нею не вилазили за кадр
+  const W = innerWidth, H = innerHeight, hw = 320 * z + 10;
+  const cx = clamp(CFG.x / 100 * W, hw, W - hw), cy = clamp(CFG.y / 100 * H, (h / 2 + above) * z + 10, H - h / 2 * z - 10);
+  const pos = document.getElementById("pos");
+  pos.style.left = cx + "px"; pos.style.top = cy + "px";
+  limited = z < want - 1e-6 || Math.abs(cx - CFG.x / 100 * W) > 1 || Math.abs(cy - CFG.y / 100 * H) > 1;
+  if (CFG.preview) parent.postMessage({ type: "st-widget-fit", limited }, "*");
 }
+let limited = false;
 addEventListener("resize", fit);
 fit();
 
@@ -895,8 +925,53 @@ function runDemo() {
   cycle();
 }
 
+/* ================== ПРЕВ'Ю (сторінка налаштувань) ==================
+   Фіксовані стани замість циклу демо; картку можна тягати; приймаємо повідомлення лише від батьківського вікна. */
+let pvN = 0;
+function previewPhase(phase) {
+  const id = "pv" + (++pvN);
+  const outs = [{ id: "a", title: "Ваш найкращий стрімер", color: "blue" }, { id: "b", title: "Противники", color: "pink" }];
+  onBegin({ id, title: "Nuke Хто переможе на цій мапі?", outcomes: outs, locks_at: new Date(Date.now() + 600000).toISOString() }, true);
+  onProgress({ id, outcomes: [{ id: "a", users: 37, channel_points: 21400 }, { id: "b", users: 24, channel_points: 13900 }] });
+  if (phase !== "results") return;
+  const nicks = ["Shadow_UA","kozak_pro","MaksymTTV","ne_tilt","Lviv_Gamer","bandera_aim","SonyaPlays","dnipro_1337","Kotyk","OlehFrag",
+                 "zhenya_kz","pivo_i_cs","Hetman","Vovchyk","ira_snipe","taras_b","noobmaster","Kharkiv_one","duster","anya_cat"];
+  const tops = (pool, won) => pool.map((n, i) => ({ user_name: n, channel_points_used: 5000 - i * 420, channel_points_won: won ? Math.round((5000 - i * 420) * 1.65) : null }));
+  onEnd({ id, status: "resolved", winning_outcome_id: "a", outcomes: [
+    { id: "a", top_predictors: tops(nicks.slice(0, 10), true) }, { id: "b", top_predictors: tops(nicks.slice(10), false) }] });
+  // зупиняємо прокрутку списків у момент, коли вони заповнили своє місце, — щоб було видно, скільки місця займають
+  rollAnims.forEach(an => { an.pause(); an.currentTime = 600 + CFG.rows * ROW_H / CFG.speed * 1000; });
+}
+function startPreview() {
+  document.body.classList.add("preview");
+  let drag = null;
+  card.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    drag = { sx: e.clientX, sy: e.clientY, x: CFG.x, y: CFG.y };
+    card.setPointerCapture(e.pointerId);
+  });
+  card.addEventListener("pointermove", e => {
+    if (!drag) return;
+    CFG.x = Math.round(clamp(drag.x + (e.clientX - drag.sx) / innerWidth * 100, 0, 100) * 10) / 10;
+    CFG.y = Math.round(clamp(drag.y + (e.clientY - drag.sy) / innerHeight * 100, 0, 100) * 10) / 10;
+    fit();
+    parent.postMessage({ type: "st-widget-layout", x: CFG.x, y: CFG.y }, "*");
+  });
+  const end = () => { drag = null; };
+  card.addEventListener("pointerup", end); card.addEventListener("pointercancel", end);
+  addEventListener("message", e => {
+    if (e.source !== parent || !e.data) return;
+    if (e.data.type === "st-widget-params") {
+      for (const k of ["x", "y", "size"]) if (Number.isFinite(e.data[k])) CFG[k] = clamp(e.data[k], k === "size" ? 10 : 0, 100);
+      fit();
+    } else if (e.data.type === "st-widget-phase") previewPhase(e.data.phase === "results" ? "results" : "active");
+  });
+  previewPhase(P.get("phase") === "results" ? "results" : "active");
+}
+
 /* ================== СТАРТ ================== */
 (async () => {
+  if (CFG.preview) return startPreview();
   if (CFG.demo) return runDemo();
   if (!CFG.clientId || !CFG.token) {
     setStatus("Не вказано client_id і token — відкрийте setup.html");
